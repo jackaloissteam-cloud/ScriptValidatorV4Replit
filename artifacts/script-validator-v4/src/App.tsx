@@ -46,6 +46,15 @@ const sampleNote: Note = {
   source: 'sample',
 };
 
+const isNote = (value: unknown): value is Note => {
+  if (!value || typeof value !== 'object') return false;
+  const note = value as Partial<Note>;
+  return typeof note.id === 'string'
+    && typeof note.title === 'string'
+    && typeof note.content === 'string'
+    && typeof note.updatedAt === 'number';
+};
+
 const formatUpdated = (date: number) => {
   const diff = Date.now() - date;
   if (diff < 60_000) return 'just now';
@@ -64,15 +73,46 @@ function validateText(content: string): Validation {
     if (/\t/.test(line)) findings.push({ line: lineNo, kind: 'warning', message: 'Tab character found; use spaces for consistent indentation.', excerpt: line.trim().slice(0, 92) });
     if (/[^\x00-\x7F]/.test(line)) findings.push({ line: lineNo, kind: 'warning', message: 'Non-ASCII character found. Check that the file encoding is intentional.', excerpt: line.trim().slice(0, 92) });
     if (/\b(TODO|FIXME)\b/i.test(line)) findings.push({ line: lineNo, kind: 'warning', message: 'Unresolved marker found in script.', excerpt: line.trim().slice(0, 92) });
-    if (/<script\b/i.test(line) && !/<\/script>/i.test(line) && !/src=/i.test(line)) findings.push({ line: lineNo, kind: 'error', message: 'Opening script tag does not include a source or close on this line.', excerpt: line.trim().slice(0, 92) });
   });
-  const openTags = (content.match(/<([a-z][\w-]*)\b[^>]*>/gi) ?? []).map((tag) => tag.match(/<([a-z][\w-]*)/i)?.[1]?.toLowerCase()).filter(Boolean);
-  const closeTags = (content.match(/<\/([a-z][\w-]*)\s*>/gi) ?? []).map((tag) => tag.match(/<\/([a-z][\w-]*)/i)?.[1]?.toLowerCase()).filter(Boolean);
+
+  const lineNumberAt = (position: number) => content.slice(0, position).split(/\r?\n/).length;
+  const scriptOpenings = /<script\b[^>]*>/gi;
+  let scriptOpening: RegExpExecArray | null;
+  while ((scriptOpening = scriptOpenings.exec(content))) {
+    const tag = scriptOpening[0];
+    const bodyStart = scriptOpening.index + tag.length;
+    if (!/src\s*=/i.test(tag) && !/<\/script\s*>/i.test(content.slice(bodyStart))) {
+      findings.push({
+        line: lineNumberAt(scriptOpening.index),
+        kind: 'error',
+        message: 'Script tag is missing its closing </script> tag.',
+        excerpt: tag.trim().slice(0, 92),
+      });
+    }
+  }
+
   const voidTags = new Set(['meta', 'link', 'input', 'img', 'br', 'hr', 'source', 'area', 'base', 'embed', 'param', 'track', 'wbr']);
-  const openCounts = openTags.filter((tag) => !voidTags.has(tag as string)).reduce<Record<string, number>>((acc, tag) => ({ ...acc, [tag as string]: (acc[tag as string] ?? 0) + 1 }), {});
-  const closeCounts = closeTags.reduce<Record<string, number>>((acc, tag) => ({ ...acc, [tag as string]: (acc[tag as string] ?? 0) + 1 }), {});
-  Object.entries(openCounts).forEach(([tag, count]) => {
-    if (count > (closeCounts[tag] ?? 0)) findings.push({ line: 1, kind: 'error', message: `Missing closing tag for <${tag}>.` });
+  const tagTokens = /<!--[\s\S]*?-->|<\/?[a-z][\w-]*(?:\s[^<>]*?)?\/?>/gi;
+  const tagStack: { name: string; position: number }[] = [];
+  let tagToken: RegExpExecArray | null;
+  while ((tagToken = tagTokens.exec(content))) {
+    const token = tagToken[0];
+    if (token.startsWith('<!--')) continue;
+    const name = token.match(/<\/?\s*([a-z][\w-]*)/i)?.[1]?.toLowerCase();
+    if (!name || voidTags.has(name) || /\/\s*>$/.test(token)) continue;
+    if (/^<\//.test(token)) {
+      const openIndex = tagStack.findLastIndex((entry) => entry.name === name);
+      if (openIndex === -1) {
+        findings.push({ line: lineNumberAt(tagToken.index), kind: 'error', message: `Unexpected closing tag </${name}>.` });
+      } else {
+        tagStack.splice(openIndex, 1);
+      }
+    } else {
+      tagStack.push({ name, position: tagToken.index });
+    }
+  }
+  tagStack.forEach(({ name, position }) => {
+    findings.push({ line: lineNumberAt(position), kind: 'error', message: `Missing closing tag for <${name}>.` });
   });
   const status = findings.some((finding) => finding.kind === 'error') ? 'error' : findings.length ? 'warning' : 'valid';
   return { status, findings: findings.slice(0, 24), lines: lines.length, chars: content.length };
@@ -131,8 +171,9 @@ function Workspace() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      const parsed = saved ? JSON.parse(saved) as Note[] : [];
-      const initial = parsed.length ? parsed : [sampleNote];
+      const parsed: unknown = saved ? JSON.parse(saved) : [];
+      const storedNotes = Array.isArray(parsed) ? parsed.filter(isNote) : [];
+      const initial = storedNotes.length ? storedNotes : [sampleNote];
       setNotes(initial);
       setSelectedId(initial[0].id);
     } catch {
@@ -142,7 +183,13 @@ function Workspace() {
 
   const selected = notes.find((note) => note.id === selectedId);
   useEffect(() => { if (selected) { setTitle(selected.title); setContent(selected.content); setValidation({ status: 'idle', findings: [], lines: 0, chars: selected.content.length }); } }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (notes.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(notes)); }, [notes]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+    } catch {
+      setNotice({ type: 'error', text: 'Changes could not be saved in this browser.' });
+    }
+  }, [notes]);
   useEffect(() => { const timer = window.setTimeout(() => setNotice(null), 4000); return () => window.clearTimeout(timer); }, [notice]);
 
   const filteredNotes = useMemo(() => notes.filter((note) => `${note.title} ${note.content}`.toLowerCase().includes(search.toLowerCase())), [notes, search]);
@@ -160,7 +207,7 @@ function Workspace() {
     const target = notes.find((note) => note.id === id);
     if (!target || !window.confirm(`Delete “${target.title}”? This cannot be undone.`)) return;
     const remaining = notes.filter((note) => note.id !== id);
-    setNotes(remaining); localStorage.setItem(STORAGE_KEY, JSON.stringify(remaining));
+    setNotes(remaining);
     if (id === selectedId) { const next = remaining[0]; setSelectedId(next?.id ?? ''); if (next) setMobileList(false); }
     setNotice({ type: 'success', text: 'Note deleted' });
   };
