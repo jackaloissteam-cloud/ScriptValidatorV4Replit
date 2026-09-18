@@ -1,0 +1,1 @@
+- [UTF-8 validation](utf8-validation.md) — treat international characters as valid; use `�` as the signal for decoding loss.
