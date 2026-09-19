@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CircleAlert,
   ClipboardCheck,
+  FileDown,
   FilePlus2,
   FileText,
   FolderOpen,
@@ -298,6 +299,33 @@ function Workspace() {
     if (!opened) setNotice({ type: 'error', text: 'The browser blocked the new tab. Use the preview in this page instead.' });
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
+  const saveHtmlFile = async () => {
+    if (!selected) return;
+    const importedHtmlName = selected.fileName && /\.(html?|HTML?)$/i.test(selected.fileName) ? selected.fileName : '';
+    const safeTitle = title.trim().replace(/\.(html?|HTML?)$/i, '').replace(/[<>:"/\\|?*\u0000-\u001F]/g, '-').trim() || 'document';
+    const fileName = importedHtmlName || `${safeTitle}.html`;
+    const file = new File([content], fileName, { type: 'text/html;charset=utf-8' });
+
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: fileName, text: 'HTML file exported from ScriptValidator.' });
+        setNotice({ type: 'success', text: 'HTML file ready to save from the iOS share sheet.' });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
+
+    const url = URL.createObjectURL(file);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    setNotice({ type: 'success', text: `Downloaded ${fileName}. Use Files or FileBrowser Pro to store it.` });
+  };
   const startRename = () => {
     const titleInput = document.querySelector<HTMLInputElement>('[data-testid="input-note-title"]');
     titleInput?.focus();
@@ -332,7 +360,7 @@ function Workspace() {
           <label className="mt-5 flex h-10 items-center gap-2.5 rounded-lg border border-sidebar-border bg-sidebar-accent/55 px-3 text-sidebar-foreground/45 focus-within:border-sidebar-primary/65 focus-within:text-sidebar-primary"><Search className="h-4 w-4 shrink-0" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search notes" className="min-w-0 flex-1 bg-transparent text-sm text-sidebar-foreground outline-none placeholder:text-sidebar-foreground/40" data-testid="input-search-notes" /></label>
         </div>
         <div className="scroll-thin flex-1 overflow-y-auto py-2">{reading && <div className="mx-4 my-2 flex items-center gap-3 rounded-lg bg-sidebar-accent px-3 py-3 text-xs text-sidebar-foreground/65"><span className="h-2 w-2 animate-breathe rounded-full bg-sidebar-primary" />Reading text files…</div>}{filteredNotes.map((note, index) => <NoteRow key={note.id} note={note} active={note.id === selectedId} onSelect={() => selectNote(note.id)} onDelete={() => deleteNote(note.id)} index={index} validation={note.id === selectedId ? validation : undefined} />)}{!filteredNotes.length && <div className="mx-5 my-12 text-center"><Search className="mx-auto h-7 w-7 text-sidebar-foreground/25" /><p className="mt-3 text-sm text-sidebar-foreground/65">No notes match that search.</p><button onClick={() => setSearch('')} className="mt-2 text-xs text-sidebar-primary hover:underline" data-testid="button-clear-search">Clear search</button></div>}</div>
-          <div className="border-t border-sidebar-border p-4"><p className="text-center font-mono-app text-[9px] uppercase tracking-[.12em] text-sidebar-foreground/35">Private by design · browser only</p><p className="mt-2 text-center text-[10px] leading-relaxed text-sidebar-foreground/45" data-testid="text-storage-info">Files stay in this browser’s local storage. They are not copied to the iPhone Files app.</p></div>
+          <div className="border-t border-sidebar-border p-4"><p className="text-center font-mono-app text-[9px] uppercase tracking-[.12em] text-sidebar-foreground/35">Private by design · browser only</p><p className="mt-2 text-center text-[10px] leading-relaxed text-sidebar-foreground/45" data-testid="text-storage-info">Drafts stay in this browser. Use Save HTML to export a file to Files or FileBrowser Pro.</p></div>
       </aside>
        <main className={`min-w-0 flex-1 ${mobileList ? 'hidden md:block' : 'block'}`} data-testid="editor-workspace">
          <div className="flex items-center justify-between gap-3 border-b border-border bg-card/70 px-5 py-3 md:px-10">
@@ -340,7 +368,8 @@ function Workspace() {
              <p className="font-mono-app text-[10px] uppercase tracking-[.16em] text-muted-foreground">File actions</p>
              <p className="mt-1 text-xs text-muted-foreground">Text, web and source files stay local in this browser.</p>
            </div>
-           <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {selected && isLikelyHtml(content) && <button onClick={saveHtmlFile} className="flex h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 text-sm font-semibold text-foreground hover:bg-secondary" data-testid="button-save-html"><FileDown className="h-3.5 w-3.5" />Save HTML</button>}
              {selected && <button onClick={startRename} className="flex h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 text-sm font-semibold text-foreground hover:bg-secondary" data-testid="button-rename-note"><Pencil className="h-3.5 w-3.5" />Rename</button>}
              <button onClick={() => fileInputRef.current?.click()} className="flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:opacity-90" data-testid="button-upload-files-top"><Upload className="h-3.5 w-3.5" />Import files</button>
              <input ref={fileInputRef} type="file" accept={supportedFileAccept} multiple onChange={readFiles} className="hidden" data-testid="input-upload-files" />
