@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "qVnYqGXLazUQLY-TgQS1m"
+uri = "file://exports/ScriptValidatorV4Replit-main-f9103f8.zip"
+type = "unspecified"
+title = "ScriptValidatorV4Replit – ZIP"
+description = "ZIP des GitHub-main-Stands f9103f8, ohne .git-Verzeichnis und node_modules."
+logical_id = "6ed359a2-c6cd-46a1-a64e-adb08592b5b5"
+content_hash = "sha256:50688e3560a85d4a164078356ea21a022833af21c45f45f551d8cf6fd7fac76a"
+size = 248509
+mtime_ms = 1789830472354
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:e8a04d09-7b21-49fd-bc91-a9c45c2b6d01/6ed359a2-c6cd-46a1-a64e-adb08592b5b5/30f9aba6-6ff9-46d5-b93b-31a8affbcd93"
+storage_version_token = "1794903376720763"
+content_type = "application/octet-stream"
