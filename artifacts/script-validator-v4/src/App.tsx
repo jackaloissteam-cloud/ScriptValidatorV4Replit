@@ -27,6 +27,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import starterContent from '@assets/Pasted--DOCTYPE-html-html-lang-de-head-meta-charset-UTF-8-meta_1786373842251.txt?raw';
+import { findPythonSyntaxErrors } from '@/lib/python-validation';
 
 type Note = {
   id: string;
@@ -222,50 +223,7 @@ function validatePython(content: string): Validation {
     addFinding(1, 'warning', 'The API-key functions are present, but no keychain module was detected. Keys will not persist outside Pythonista.');
   }
 
-  const stack: { character: string; line: number }[] = [];
-  const pairs: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
-  let quote: '"' | "'" | null = null;
-  let tripleQuote: '"""' | "'''" | null = null;
-  let escaped = false;
-  lines.forEach((line, lineIndex) => {
-    let commentStarted = false;
-    for (let index = 0; index < line.length; index += 1) {
-      const character = line[index];
-      const next = line.slice(index, index + 3);
-      if (commentStarted) continue;
-      if (tripleQuote) {
-        if (next === tripleQuote) {
-          tripleQuote = null;
-          index += 2;
-        }
-        continue;
-      }
-      if (quote) {
-        if (escaped) escaped = false;
-        else if (character === '\\') escaped = true;
-        else if (character === quote) quote = null;
-        continue;
-      }
-      if (character === '#') {
-        commentStarted = true;
-      } else if (next === '"""' || next === "'''") {
-        tripleQuote = next;
-        index += 2;
-      } else if (character === '"' || character === "'") {
-        quote = character;
-      } else if (pairs[character]) {
-        stack.push({ character, line: lineIndex + 1 });
-      } else if (Object.values(pairs).includes(character)) {
-        const opening = stack.pop();
-        if (!opening || pairs[opening.character] !== character) {
-          addFinding(lineIndex + 1, 'error', `Unmatched closing delimiter "${character}". Check the brackets, parentheses, or braces on this line.`);
-        }
-      }
-    }
-  });
-  stack.forEach(({ character, line }) => {
-    addFinding(line, 'error', `Missing closing delimiter for "${character}". The Python expression is not balanced.`);
-  });
+  findings.push(...findPythonSyntaxErrors(content));
   if (longLineCount > 3) {
     styleFindings.push({ line: 1, kind: 'warning', message: `${longLineCount - 3} additional long-line style hint${longLineCount - 3 === 1 ? '' : 's'} hidden to keep the important findings visible.` });
   }
@@ -273,10 +231,10 @@ function validatePython(content: string): Validation {
 
   const status = findings.some((finding) => finding.kind === 'error') ? 'error' : findings.length ? 'warning' : 'valid';
   const summary = status === 'error'
-    ? 'Python code needs correction before it can be trusted.'
+    ? 'The local Python parser found invalid syntax. Review the reported line before using this file.'
     : importsPythonista.length
-      ? 'The Python syntax looks consistent. This file is a Pythonista 3 app and must be run in Pythonista, not in this browser.'
-      : 'The Python syntax looks consistent. ScriptValidator performs a local static check; it does not execute the script or call its APIs.';
+      ? 'No Python syntax errors were detected. This Pythonista 3 app must still be run in Pythonista; ScriptValidator does not execute it.'
+      : 'No Python syntax errors were detected. ScriptValidator checks locally and does not execute the script or call its APIs.';
   return { status, findings: findings.slice(0, 24), lines: lines.length, chars: content.length, language: 'python', summary };
 }
 
@@ -553,7 +511,115 @@ function Workspace() {
          </div>
         <header className="flex min-h-[72px] items-center justify-between border-b border-border bg-background/80 px-5 backdrop-blur-sm md:px-10"><div className="flex items-center gap-3"><button className="rounded-lg border border-border bg-card p-2 text-muted-foreground md:hidden" onClick={() => setMobileList(true)} aria-label="Show all notes" data-testid="button-show-notes"><Menu className="h-4 w-4" /></button><div className="hidden h-8 w-px bg-border md:block" /><div><p className="font-mono-app text-[10px] uppercase tracking-[.2em] text-muted-foreground">Plain-text inspection</p><p className="mt-0.5 text-sm text-foreground/70">{selected ? 'Editing in your local workspace' : 'Select a note to begin'}</p></div></div><div className="flex items-center gap-2"><span className="hidden items-center gap-1.5 rounded-full border border-teal-800/15 bg-teal-800/5 px-2.5 py-1.5 font-mono-app text-[10px] uppercase tracking-[.12em] text-teal-800 sm:flex"><span className="h-1.5 w-1.5 rounded-full bg-teal-700" />local only</span><button onClick={addNote} className="rounded-lg border border-border bg-card p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground md:hidden" aria-label="Create note" data-testid="button-mobile-create-note"><FilePlus2 className="h-4 w-4" /></button></div></header>
           {notice && <div className={`mx-5 mt-4 flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm animate-rise md:mx-10 ${notice.type === 'error' ? 'border-red-800/20 bg-red-800/5 text-red-900' : 'border-teal-800/20 bg-teal-800/5 text-teal-900'}`} role="status" data-testid="status-notice">{notice.type === 'error' ? <AlertCircle className="h-4 w-4" /> : <Check className="h-4 w-4" />}{notice.text}<button className="ml-auto p-1 opacity-60 hover:opacity-100" onClick={() => setNotice(null)} aria-label="Dismiss message" data-testid="button-dismiss-notice"><X className="h-4 w-4" /></button></div>}
-         {selected ? <div className="mx-auto max-w-[1120px] px-5 pb-16 pt-7 md:px-10 md:pt-10"><div className="flex flex-col gap-5 border-b border-border pb-7 sm:flex-row sm:items-end sm:justify-between"><div className="min-w-0 flex-1"><div className="flex items-center gap-2 font-mono-app text-[10px] uppercase tracking-[.18em] text-muted-foreground"><FolderOpen className="h-3.5 w-3.5 text-primary" />Local note <span className="text-border">/</span> {selected.source === 'upload' ? 'Imported file' : 'Text document'}</div><input value={title} onChange={(event) => setTitle(event.target.value)} onBlur={saveCurrent} className="mt-3 w-full truncate bg-transparent font-display text-4xl leading-tight text-foreground outline-none placeholder:text-muted-foreground/50 md:text-5xl" placeholder="Untitled note" data-testid="input-note-title" /><p className="mt-2 text-sm text-muted-foreground">Changes are saved to this browser automatically.</p></div><div className="flex shrink-0 items-center gap-2"><button onClick={() => deleteNote(selected.id)} className="flex h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm text-muted-foreground transition-colors hover:border-red-800/25 hover:bg-red-800/5 hover:text-red-900" data-testid="button-delete-current"><Trash2 className="h-4 w-4" /><span className="hidden sm:inline">Delete</span></button><button onClick={saveCurrent} className="flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-transform hover:scale-[1.02]" data-testid="button-save-note"><Check className="h-4 w-4" />Save</button></div></div><div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,1fr)_315px]"><section><div className="relative overflow-hidden rounded-xl border border-border bg-card shadow-sm"><div className="flex h-10 items-center justify-between border-b border-border bg-secondary/35 px-4"><div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-accent" /><span className="font-mono-app text-[10px] uppercase tracking-[.16em] text-muted-foreground">{getLanguage(content, selected.fileName, title)} editor</span></div><span className="font-mono-app text-[10px] text-muted-foreground/70">{content.length.toLocaleString()} chars</span></div><textarea ref={textareaRef} value={content} onChange={(event) => { setContent(event.target.value); setValidation({ status: 'idle', findings: [], lines: event.target.value.split(/\r?\n/).length, chars: event.target.value.length, language: getLanguage(event.target.value, selected.fileName, title) }); }} onBlur={saveCurrent} spellCheck={false} placeholder="Start writing or import a text/source file…" className="editor-textarea block min-h-[420px] w-full resize-y bg-card px-5 py-5 font-mono-app text-[13px] leading-[1.8] text-foreground outline-none md:min-h-[510px]" data-testid="textarea-note-content" /></div><div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground"><div className="flex items-center gap-4"><span data-testid="text-line-count">{content.split(/\r?\n/).length} lines</span><span>{content.trim() ? 'Text ready' : 'Empty document'}</span></div><span className="font-mono-app text-[10px] uppercase tracking-[.12em]">local static check / UTF-8</span></div></section><aside className="space-y-4"><div className="rounded-xl border border-border bg-card p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div><p className="font-mono-app text-[10px] uppercase tracking-[.18em] text-primary">Validator</p><h2 className="mt-1 font-display text-2xl">Check this file</h2></div><div className="rounded-lg bg-secondary p-2 text-primary"><ClipboardCheck className="h-5 w-5" /></div></div><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{getLanguage(content, selected.fileName, title) === 'python' ? 'Checks Python delimiters, encoding, style, and Pythonista runtime requirements without executing the script.' : 'A quick local pass for structure, readability, and common script issues.'}</p><button onClick={runValidation} className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent font-semibold text-accent-foreground transition-transform hover:scale-[1.01]" data-testid="button-validate"><ShieldCheck className="h-4 w-4" />Validate current file</button></div><ValidationCard result={validation} onJump={jumpToLine} /><div className="rounded-xl border border-border bg-secondary/35 p-4"><div className="flex items-center gap-2 text-sm font-semibold"><Info className="h-4 w-4 text-primary" />What is checked?</div><ul className="mt-3 space-y-2 text-xs leading-relaxed text-muted-foreground">{getLanguage(content, selected.fileName, title) === 'python' ? <><li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />Balanced Python brackets and delimiters</li><li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />Pythonista 3 modules and required requests/network access</li><li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />Encoding loss, TODO markers, and long-line style hints</li><li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />No execution, API calls, or API keys are performed in the browser</li></> : <><li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />Long lines and inconsistent indentation</li><li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />Unresolved TODO markers</li><li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />Unclosed HTML-style tags</li><li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />UTF-8 replacement characters that indicate a decoding problem</li></>}</ul></div></aside></div></div> : <div className="flex min-h-[calc(100dvh-72px)] items-center justify-center p-8"><div className="max-w-sm text-center"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-accent/35 text-primary"><FileText className="h-8 w-8" /></div><h1 className="mt-6 font-display text-3xl">Your workspace is clear.</h1><p className="mt-2 text-sm leading-relaxed text-muted-foreground">Create a text note or bring in a local .txt file to start validating.</p><div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center"><button onClick={addNote} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground" data-testid="button-empty-create"><Plus className="h-4 w-4" />New note</button><button onClick={() => fileInputRef.current?.click()} className="flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold" data-testid="button-empty-upload"><Upload className="h-4 w-4" />Import file</button></div></div></div>}
+          {selected ? (
+            <div className="mx-auto max-w-[1120px] px-5 pb-16 pt-7 md:px-10 md:pt-10">
+              <div className="flex flex-col gap-5 border-b border-border pb-7 sm:flex-row sm:items-end sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 font-mono-app text-[10px] uppercase tracking-[.18em] text-muted-foreground">
+                    <FolderOpen className="h-3.5 w-3.5 text-primary" />
+                    Local note <span className="text-border">/</span> {selected.source === 'upload' ? 'Imported file' : 'Text document'}
+                  </div>
+                  <input value={title} onChange={(event) => setTitle(event.target.value)} onBlur={saveCurrent} className="mt-3 w-full truncate bg-transparent font-display text-4xl leading-tight text-foreground outline-none placeholder:text-muted-foreground/50 md:text-5xl" placeholder="Untitled note" data-testid="input-note-title" />
+                  <p className="mt-2 text-sm text-muted-foreground">Changes are saved to this browser automatically.</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button onClick={() => deleteNote(selected.id)} className="flex h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm text-muted-foreground transition-colors hover:border-red-800/25 hover:bg-red-800/5 hover:text-red-900" data-testid="button-delete-current"><Trash2 className="h-4 w-4" /><span className="hidden sm:inline">Delete</span></button>
+                  <button onClick={saveCurrent} className="flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-transform hover:scale-[1.02]" data-testid="button-save-note"><Check className="h-4 w-4" />Save</button>
+                </div>
+              </div>
+              <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,1fr)_315px]">
+                <section>
+                  <div className="relative overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+                    <div className="flex h-10 items-center justify-between border-b border-border bg-secondary/35 px-4">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-accent" />
+                        <span className="font-mono-app text-[10px] uppercase tracking-[.16em] text-muted-foreground">{getLanguage(content, selected.fileName, title)} editor</span>
+                      </div>
+                      <span className="font-mono-app text-[10px] text-muted-foreground/70">{content.length.toLocaleString()} chars</span>
+                    </div>
+                    <textarea
+                      ref={textareaRef}
+                      value={content}
+                      onChange={(event) => {
+                        setContent(event.target.value);
+                        setValidation({
+                          status: 'idle',
+                          findings: [],
+                          lines: event.target.value.split(/\r?\n/).length,
+                          chars: event.target.value.length,
+                          language: getLanguage(event.target.value, selected.fileName, title),
+                        });
+                      }}
+                      onBlur={saveCurrent}
+                      spellCheck={false}
+                      placeholder="Start writing or import a text/source file…"
+                      className="editor-textarea block min-h-[420px] w-full resize-y bg-card px-5 py-5 font-mono-app text-[13px] leading-[1.8] text-foreground outline-none md:min-h-[510px]"
+                      data-testid="textarea-note-content"
+                    />
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+                    <div className="flex items-center gap-4">
+                      <span data-testid="text-line-count">{content.split(/\r?\n/).length} lines</span>
+                      <span>{content.trim() ? 'Text ready' : 'Empty document'}</span>
+                    </div>
+                    <span className="font-mono-app text-[10px] uppercase tracking-[.12em]">local static check / UTF-8</span>
+                  </div>
+                </section>
+                <aside className="space-y-4">
+                  <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-mono-app text-[10px] uppercase tracking-[.18em] text-primary">Validator</p>
+                        <h2 className="mt-1 font-display text-2xl">Check this file</h2>
+                      </div>
+                      <div className="rounded-lg bg-secondary p-2 text-primary"><ClipboardCheck className="h-5 w-5" /></div>
+                    </div>
+                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                      {getLanguage(content, selected.fileName, title) === 'python'
+                        ? 'Checks Python syntax locally with a grammar parser, plus encoding and Pythonista runtime requirements. It does not run your script.'
+                        : 'A quick local pass for structure, readability, and common script issues.'}
+                    </p>
+                    <button onClick={runValidation} className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent font-semibold text-accent-foreground transition-transform hover:scale-[1.01]" data-testid="button-validate">
+                      <ShieldCheck className="h-4 w-4" />Validate current file
+                    </button>
+                  </div>
+                  <ValidationCard result={validation} onJump={jumpToLine} />
+                  <div className="rounded-xl border border-border bg-secondary/35 p-4">
+                    <div className="flex items-center gap-2 text-sm font-semibold"><Info className="h-4 w-4 text-primary" />What is checked?</div>
+                    <ul className="mt-3 space-y-2 text-xs leading-relaxed text-muted-foreground">
+                      {getLanguage(content, selected.fileName, title) === 'python' ? (
+                        <>
+                          <li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />Python grammar errors, including indentation and incomplete expressions</li>
+                          <li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />Pythonista 3 modules and required requests/network access</li>
+                          <li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />Encoding loss, TODO markers, and long-line style hints</li>
+                          <li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />No execution, API calls, or API keys are performed in the browser</li>
+                        </>
+                      ) : (
+                        <>
+                          <li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />Long lines and inconsistent indentation</li>
+                          <li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />Unresolved TODO markers</li>
+                          <li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />Unclosed HTML-style tags</li>
+                          <li className="flex gap-2"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />UTF-8 replacement characters that indicate a decoding problem</li>
+                        </>
+                      )}
+                    </ul>
+                  </div>
+                </aside>
+              </div>
+            </div>
+          ) : (
+            <div className="flex min-h-[calc(100dvh-72px)] items-center justify-center p-8">
+              <div className="max-w-sm text-center">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-accent/35 text-primary"><FileText className="h-8 w-8" /></div>
+                <h1 className="mt-6 font-display text-3xl">Your workspace is clear.</h1>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Create a text note or bring in a local .txt file to start validating.</p>
+                <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
+                  <button onClick={addNote} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground" data-testid="button-empty-create"><Plus className="h-4 w-4" />New note</button>
+                  <button onClick={() => fileInputRef.current?.click()} className="flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold" data-testid="button-empty-upload"><Upload className="h-4 w-4" />Import file</button>
+                </div>
+              </div>
+            </div>
+          )}
       </main>
     </div>
   );
