@@ -81,7 +81,7 @@
 
     .btn:hover { opacity: 0.9; }
 
-    /* iFrame Container fÃ¼r eingebettete Vorschau */
+    /* iFrame Container für eingebettete Vorschau */
     .preview-container {
       margin-top: 1rem;
       border-radius: 8px;
@@ -101,7 +101,7 @@
 
   <header>
     <h1>Mein App-Portal</h1>
-    <p class="subtitle">Zentrale Ãœbersicht aller aktiven Anwendungen</p>
+    <p class="subtitle">Zentrale Übersicht aller aktiven Anwendungen</p>
   </header>
 
   <main class="grid">
@@ -114,7 +114,7 @@
       </div>
       
       <p style="color: var(--text-muted); font-size: 0.9rem;">
-        Validierungstool fÃ¼r Skripte. Gehostet auf Hercules / Vercel.
+        Validierungstool für Skripte. Gehostet auf Hercules / Vercel.
       </p>
 
       <!-- Direktlink zur App -->
@@ -124,7 +124,7 @@
         rel="noopener noreferrer" 
         class="btn"
       >
-        App Ã¶ffnen â†—
+        App öffnen ↗
       </a>
 
       <!-- Optional: Direkt eingebettetes Fenster -->
