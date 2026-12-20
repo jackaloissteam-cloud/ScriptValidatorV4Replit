@@ -404,6 +404,13 @@ importers:
         version: 3.25.76
 
   artifacts/script-validator-v4:
+    dependencies:
+      '@wasm-fmt/ruff_fmt':
+        specifier: 0.17.7
+        version: 0.17.7
+      prettier:
+        specifier: 3.10.3
+        version: 3.10.3
     devDependencies:
       '@hookform/resolvers':
         specifier: ^3.10.0
@@ -611,7 +618,7 @@ importers:
     devDependencies:
       orval:
         specifier: ^8.23.0
-        version: 8.23.0(prettier@3.9.6)(typescript@5.9.3)
+        version: 8.23.0(prettier@3.10.3)(typescript@5.9.3)
 
   lib/api-zod:
     dependencies:
@@ -1728,6 +1735,12 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
+  '@wasm-fmt/ruff_fmt@0.17.7':
+    resolution: {integrity: sha512-GXrDQtQ0Q5rwm3Zfh1QlL2glAXUUV5vKZ5hNRWwQw/XVX3zn7/jrM37fKin1WUO8AWtdx9yLCB9IkXh+KUUEIQ==}
+
+  '@wasm-fmt/runtime@0.2.1':
+    resolution: {integrity: sha512-MMEcnEKGtUmxga18vgGVUXFl4zBeDV8OC5b7us0lOZOF1N7Rfk/u8Y3MgOVzj3f7J7+nbFIt6OPBX9nFsfJ+4g==}
+
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
     engines: {node: '>= 0.6'}
@@ -2683,6 +2696,11 @@ packages:
     resolution: {integrity: sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==}
     engines: {node: '>=0.10.0'}
 
+  prettier@3.10.3:
+    resolution: {integrity: sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA==}
+    engines: {node: '>=14'}
+    hasBin: true
+
   prettier@3.9.6:
     resolution: {integrity: sha512-OpN0zzVdiaiAhxpuuj5efpIS4sY9j7bY6uR5mnj5yPzGkdkjNKSJeUThPb60Jw29QuAZgA4o+/iB49kFiaBX6g==}
     engines: {node: '>=14'}
@@ -3008,6 +3026,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   type-is@2.1.0:
     resolution: {integrity: sha512-faYHw0anBbc/kWF3zFTEnxSFOAGUX9GFbOBthvDdLsIlEoWOFOtS0zgCiQYwIskL9iGXZL3kAXD8OoZ4GmMATA==}
@@ -4479,6 +4498,12 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
+  '@wasm-fmt/ruff_fmt@0.17.7':
+    dependencies:
+      '@wasm-fmt/runtime': 0.2.1
+
+  '@wasm-fmt/runtime@0.2.1': {}
+
   accepts@2.0.0:
     dependencies:
       mime-types: 3.0.2
@@ -5145,7 +5170,7 @@ snapshots:
     dependencies:
       wrappy: 1.0.2
 
-  orval@8.23.0(prettier@3.9.6)(typescript@5.9.3):
+  orval@8.23.0(prettier@3.10.3)(typescript@5.9.3):
     dependencies:
       '@commander-js/extra-typings': 15.0.0(commander@15.0.0)
       '@orval/angular': 8.23.0(typescript@5.9.3)
@@ -5177,7 +5202,7 @@ snapshots:
       typedoc-plugin-coverage: 4.0.3(typedoc@0.28.20(typescript@5.9.3))
       typedoc-plugin-markdown: 4.12.0(typedoc@0.28.20(typescript@5.9.3))
     optionalDependencies:
-      prettier: 3.9.6
+      prettier: 3.10.3
     transitivePeerDependencies:
       - '@faker-js/faker'
       - supports-color
@@ -5313,6 +5338,8 @@ snapshots:
   postgres-interval@1.2.0:
     dependencies:
       xtend: 4.0.2
+
+  prettier@3.10.3: {}
 
   prettier@3.9.6: {}
 

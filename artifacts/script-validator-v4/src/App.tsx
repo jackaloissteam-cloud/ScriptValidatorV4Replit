@@ -28,6 +28,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
 import starterContent from '@assets/Pasted--DOCTYPE-html-html-lang-de-head-meta-charset-UTF-8-meta_1786373842251.txt?raw';
 import { findPythonSyntaxErrors } from '@/lib/python-validation';
+import { repairFile } from '@/lib/file-repair';
 
 type Note = {
   id: string;
@@ -45,6 +46,14 @@ type Validation = {
   chars: number;
   language?: 'html' | 'python' | 'text';
   summary?: string;
+};
+type RepairOutput = {
+  content: string;
+  fileName: string;
+  changed: boolean;
+  supported: boolean;
+  message: string;
+  language: 'html' | 'python' | 'text';
 };
 
 const isLikelyHtml = (content: string) =>
@@ -294,6 +303,8 @@ function Workspace() {
   const [content, setContent] = useState('');
   const [title, setTitle] = useState('');
   const [validation, setValidation] = useState<Validation>({ status: 'idle', findings: [], lines: 0, chars: 0 });
+  const [repairOutput, setRepairOutput] = useState<RepairOutput | null>(null);
+  const [repairing, setRepairing] = useState(false);
   const [reading, setReading] = useState(false);
   const [notice, setNotice] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [mobileList, setMobileList] = useState(true);
@@ -319,6 +330,7 @@ function Workspace() {
       setTitle(selected.title);
       setContent(selected.content);
       setValidation({ status: 'idle', findings: [], lines: 0, chars: selected.content.length });
+      setRepairOutput(null);
       setPreviewOpen(false);
     }
   }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -366,31 +378,104 @@ function Workspace() {
       reader.readAsText(file);
     }))).then((incoming) => { setNotes((current) => [...incoming, ...current]); setSelectedId(incoming[0].id); setTitle(incoming[0].title); setContent(incoming[0].content); setMobileList(false); setNotice({ type: 'success', text: `${incoming.length} note${incoming.length > 1 ? 's' : ''} added` }); }).catch(() => setNotice({ type: 'error', text: 'One of the files could not be read.' })).finally(() => { setReading(false); event.target.value = ''; });
   };
-  const runValidation = () => {
-    const initial = validateContent(content, selected?.fileName, title);
-    if (initial.status === 'error' && isLikelyHtml(content)) {
-      const repaired = repairHtml(content);
-      if (repaired.changed) {
-        const repairedResult = validateContent(repaired.content, selected?.fileName, title);
+  const repairedFileName = (sourceName: string, sourceTitle: string, language: RepairOutput['language']) => {
+    const baseName = sourceName || sourceTitle || 'script';
+    const extension = language === 'python'
+      ? 'py'
+      : language === 'html'
+        ? 'html'
+        : getFileExtension(baseName) || 'txt';
+    const stem = baseName
+      .replace(/\.[^.]+$/, '')
+      .replace(/[<>:"/\\|?*\u0000-\u001F]/g, '-')
+      .trim() || 'script';
+    return `${stem}.fixed.${extension}`;
+  };
+
+  const runValidation = async () => {
+    if (!selected || repairing) return;
+    setRepairing(true);
+    const language = getLanguage(content, selected.fileName, title);
+    const initial = validateContent(content, selected.fileName, title);
+    const suggestedName = repairedFileName(selected.fileName ?? '', title, language);
+    try {
+      let repaired = await repairFile(content, language, suggestedName);
+
+      if (language === 'html' && initial.status === 'error' && !repaired.changed) {
+        const structural = repairHtml(content);
+        if (structural.changed) {
+          repaired = await repairFile(structural.content, language, suggestedName);
+          if (repaired.content === structural.content) {
+            repaired = { ...repaired, changed: structural.content !== content };
+          }
+        }
+      }
+
+      const changed = repaired.content !== content;
+      const output: RepairOutput = {
+        ...repaired,
+        changed,
+        fileName: suggestedName,
+        language,
+      };
+      setRepairOutput(output);
+
+      if (changed) {
+        const now = Date.now();
+        const originalTitle = selected.title || title || 'Imported file';
+        const fixedTitle = `${originalTitle.replace(/\s+\((?:fixed|original)\)$/i, '')} (fixed)`;
+        const originalCopy: Note = {
+          ...selected,
+          id: `original-${selected.id}-${now}`,
+          title: `${originalTitle.replace(/\s+\((?:fixed|original)\)$/i, '')} (original)`,
+          updatedAt: now,
+        };
+        const fixedCopy: Note = {
+          ...selected,
+          title: fixedTitle,
+          content: repaired.content,
+          updatedAt: now,
+          fileName: suggestedName,
+        };
+        setNotes((current) => [
+          originalCopy,
+          ...current.map((note) => note.id === selected.id ? fixedCopy : note),
+        ]);
         setContent(repaired.content);
-        setValidation(repairedResult);
-        saveContent(repaired.content);
+        setTitle(fixedTitle);
+      }
+
+      const checked = validateContent(repaired.content, suggestedName, title);
+      setValidation(checked);
+      if (language === 'html') {
         setPreviewOpen(true);
         setPreviewKey((key) => key + 1);
-        setNotice({
-          type: repairedResult.status === 'error' ? 'error' : 'success',
-          text: repairedResult.status === 'error'
-            ? 'Some issues remain. Review the findings below.'
-            : 'HTML structure repaired automatically and preview started.',
-        });
-        return;
       }
-    }
-    setValidation(initial);
-    if (isLikelyHtml(content)) {
-      setPreviewOpen(true);
-      setPreviewKey((key) => key + 1);
-      setNotice({ type: 'success', text: 'Check complete. HTML preview started.' });
+
+      if (checked.status === 'error' && !changed) {
+        setNotice({ type: 'error', text: 'Syntax errors prevent a safe automatic repair. The original file and line-by-line findings are shown.' });
+      } else if (changed) {
+        setNotice({ type: 'success', text: 'A repaired copy was created and displayed. The original is kept in your notes.' });
+      } else {
+        setNotice({
+          type: output.supported ? 'success' : 'error',
+          text: output.message,
+        });
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown repair error.';
+      setRepairOutput({
+        content,
+        fileName: suggestedName,
+        changed: false,
+        supported: false,
+        message: `No repair was applied. The original is shown. ${message.slice(0, 160)}`,
+        language,
+      });
+      setValidation(initial);
+      setNotice({ type: 'error', text: 'The file could not be repaired automatically. The original and available findings are shown.' });
+    } finally {
+      setRepairing(false);
     }
   };
   const openHtmlFile = () => {
@@ -459,6 +544,41 @@ function Workspace() {
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     setNotice({ type: 'success', text: `Downloaded ${fileName}. Use Files or FileBrowser Pro to store it.` });
   };
+  const saveRepairOutput = async () => {
+    if (!repairOutput) return;
+    const mimeType = repairOutput.language === 'html'
+      ? 'text/html;charset=utf-8'
+      : repairOutput.language === 'python'
+        ? 'text/x-python;charset=utf-8'
+        : 'text/plain;charset=utf-8';
+    const file = new File([repairOutput.content], repairOutput.fileName, { type: mimeType });
+
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({
+          files: [file],
+          title: repairOutput.fileName,
+          text: repairOutput.language === 'python'
+            ? 'Choose Pythonista or Files to open the repaired Python script.'
+            : 'Save or open the repaired file.',
+        });
+        setNotice({ type: 'success', text: 'The repaired file is ready in the share sheet.' });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
+
+    const url = URL.createObjectURL(file);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = repairOutput.fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    setNotice({ type: 'success', text: `Downloaded ${repairOutput.fileName}.` });
+  };
   const startRename = () => {
     const titleInput = document.querySelector<HTMLInputElement>('[data-testid="input-note-title"]');
     titleInput?.focus();
@@ -485,7 +605,7 @@ function Workspace() {
           </div>
         </div>
       )}
-      <aside className={`flex w-full shrink-0 flex-col bg-sidebar text-sidebar-foreground md:h-[100dvh] md:w-[292px] ${!mobileList ? 'hidden md:flex' : 'flex'}`} data-testid="notes-sidebar">
+      <aside className={`flex w-full shrink-0 flex-col bg-sidebar text-sidebar-foreground md:h-[100dvh] md:w-[292px] ${!mobileList ? 'hidden md:flex' : 'flex'} ${repairing ? 'pointer-events-none opacity-60' : ''}`} data-testid="notes-sidebar">
         <div className="px-5 pt-4 md:hidden"><button onClick={() => fileInputRef.current?.click()} className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-sidebar-primary/35 bg-sidebar-primary/10 text-sm font-semibold text-sidebar-primary" data-testid="button-upload-files-mobile"><Upload className="h-4 w-4" />Import files</button></div>
         <div className="border-b border-sidebar-border px-5 pb-5 pt-7">
           <div className="flex items-center justify-between"><div className="flex items-center gap-2.5"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground"><ShieldCheck className="h-5 w-5" /></div><div><p className="font-display text-lg leading-none">ScriptValidator</p><p className="mt-1 font-mono-app text-[9px] uppercase tracking-[.18em] text-sidebar-foreground/45">workspace / v4</p></div></div><button className="rounded-md p-2 text-sidebar-foreground/45 hover:bg-sidebar-accent hover:text-sidebar-foreground md:hidden" onClick={() => setMobileList(false)} aria-label="Open selected note" data-testid="button-close-notes"><ChevronRight className="h-4 w-4" /></button></div>
@@ -540,8 +660,10 @@ function Workspace() {
                     <textarea
                       ref={textareaRef}
                       value={content}
+                      disabled={repairing}
                       onChange={(event) => {
                         setContent(event.target.value);
+                        setRepairOutput(null);
                         setValidation({
                           status: 'idle',
                           findings: [],
@@ -564,6 +686,33 @@ function Workspace() {
                     </div>
                     <span className="font-mono-app text-[10px] uppercase tracking-[.12em]">local static check / UTF-8</span>
                   </div>
+                  {repairOutput && (
+                    <div className="mt-6 overflow-hidden rounded-xl border border-border bg-card shadow-sm" data-testid="panel-repair-output">
+                      <div className="flex flex-col gap-3 border-b border-border bg-secondary/35 p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-foreground">Repaired file</p>
+                          <p className="mt-1 break-all text-xs text-muted-foreground">{repairOutput.fileName}</p>
+                          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{repairOutput.message}</p>
+                        </div>
+                        <button
+                          onClick={saveRepairOutput}
+                          className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                          data-testid="button-download-repaired-file"
+                        >
+                          <FileDown className="h-4 w-4" />
+                          {repairOutput.language === 'python' ? 'Save fixed .py file' : 'Download fixed file'}
+                        </button>
+                      </div>
+                      {repairOutput.language === 'python' && (
+                        <p className="border-b border-border px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+                          ScriptValidator does not run Pythonista code. On iPhone, choose Pythonista from the share sheet to open the file there.
+                        </p>
+                      )}
+                      <pre className="max-h-[480px] overflow-auto whitespace-pre p-4 font-mono-app text-xs leading-relaxed text-foreground" data-testid="text-repaired-file">
+                        {repairOutput.content}
+                      </pre>
+                    </div>
+                  )}
                 </section>
                 <aside className="space-y-4">
                   <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
@@ -576,11 +725,11 @@ function Workspace() {
                     </div>
                     <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                       {getLanguage(content, selected.fileName, title) === 'python'
-                        ? 'Checks Python syntax locally with a grammar parser, plus encoding and Pythonista runtime requirements. It does not run your script.'
-                        : 'A quick local pass for structure, readability, and common script issues.'}
+                        ? 'Formats Python locally, checks syntax and Pythonista requirements, then shows a downloadable copy. It does not run your script.'
+                        : 'Formats supported files locally, shows the repaired copy, and lets you download it.'}
                     </p>
-                    <button onClick={runValidation} className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent font-semibold text-accent-foreground transition-transform hover:scale-[1.01]" data-testid="button-validate">
-                      <ShieldCheck className="h-4 w-4" />Validate current file
+                    <button onClick={runValidation} disabled={repairing} className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent font-semibold text-accent-foreground transition-transform hover:scale-[1.01] disabled:cursor-wait disabled:opacity-70" data-testid="button-validate">
+                      <ShieldCheck className="h-4 w-4" />{repairing ? 'Repairing file…' : 'Repair and validate file'}
                     </button>
                   </div>
                   <ValidationCard result={validation} onJump={jumpToLine} />

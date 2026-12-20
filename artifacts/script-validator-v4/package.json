@@ -76,5 +76,9 @@
     "vitest": "^5.1.2",
     "wouter": "^3.3.5",
     "zod": "catalog:"
+  },
+  "dependencies": {
+    "@wasm-fmt/ruff_fmt": "0.17.7",
+    "prettier": "3.10.3"
   }
 }

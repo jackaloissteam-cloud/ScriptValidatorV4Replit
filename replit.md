@@ -36,6 +36,8 @@ _Describe the high-level user-facing capabilities of this app once they exist._
 
 _Populate as you build — explicit user instructions worth remembering across sessions._
 
+- Angeforderte Dateien immer sicher reparieren, das reparierte Ergebnis anzeigen und als Download anbieten.
+
 ## Gotchas
 
 _Populate as you build — sharp edges, "always run X before Y" rules._

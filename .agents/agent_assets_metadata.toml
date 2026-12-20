@@ -14,3 +14,31 @@ mtime_ms = 1789830472354
 storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:e8a04d09-7b21-49fd-bc91-a9c45c2b6d01/6ed359a2-c6cd-46a1-a64e-adb08592b5b5/30f9aba6-6ff9-46d5-b93b-31a8affbcd93"
 storage_version_token = "1794903376720763"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "T9-wkgVtGNiGW0moA17si"
+uri = "file://generated-artifacts/DRUDE_AI_Toolkit_download_and_preview.html"
+type = "html"
+title = "Repariertes Script ansehen und .py laden"
+description = "Öffnet eine Vorschau und lädt das formatierte Pythonista-Script direkt als .py-Datei herunter."
+logical_id = "4475b942-6ab1-4b39-bd08-0cce0208df1e"
+content_hash = "sha256:aa878815712f2235f89a8867590d8e203850271c98e7f54ef76a4c30ed19bafd"
+size = 41756
+mtime_ms = 1797794390491
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:e8a04d09-7b21-49fd-bc91-a9c45c2b6d01/4475b942-6ab1-4b39-bd08-0cce0208df1e/c0ac5f29-6d44-4d92-9135-e9289b9a7d98"
+storage_version_token = "1797794400575119"
+content_type = "text/html"
+
+[[outputs]]
+id = "q9bCyE40d4_XIpdanRb8R"
+uri = "file://generated-artifacts/DRUDE_AI_API_Toolkit_fixed.zip"
+type = "unspecified"
+title = "Repariertes Pythonista-Script als ZIP"
+description = "Enthält die formatierte .py-Datei. Syntax geprüft; das Script wurde nicht ausgeführt."
+logical_id = "ca426d3b-1f1b-4581-a856-009cbc7b5948"
+content_hash = "sha256:7c936aba6117d72978207dc73e91b117ccbc005816fd08f85be036a9df497380"
+size = 7685
+mtime_ms = 1797794390525
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:e8a04d09-7b21-49fd-bc91-a9c45c2b6d01/ca426d3b-1f1b-4581-a856-009cbc7b5948/3b41aca8-20b8-4b5d-8a0c-1822750925ac"
+storage_version_token = "1797794401469452"
+content_type = "application/octet-stream"
