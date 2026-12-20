@@ -31,6 +31,34 @@ describe('repairFile', () => {
     expect(Math.max(...result.content.split('\n').map((line) => line.length))).toBeLessThanOrEqual(120);
   });
 
+  it('repairs UTF-8 mojibake in HTML before formatting the downloadable copy', async () => {
+    const result = await repairFile('<p>Ãœbersicht fÃ¼r Ã¶ffnen â†—</p>', 'html', 'portal.html');
+
+    expect(result.content).toContain('<p>Übersicht für öffnen ↗</p>');
+    expect(result.changed).toBe(true);
+    expect(result.message).toContain('UTF-8 mojibake was corrected');
+  });
+
+  it('repairs mojibake in plain text while preserving normal Unicode and emoji', async () => {
+    const result = await repairFile('App Ã¶ffnen — für 😀', 'text', 'note.txt');
+    const alreadyValid = await repairFile('App öffnen — für 😀', 'text', 'valid.txt');
+
+    expect(result).toMatchObject({
+      content: 'App öffnen — für 😀',
+      changed: true,
+      supported: false,
+    });
+    expect(result.message).toContain('corrected locally');
+    expect(alreadyValid.content).toBe('App öffnen — für 😀');
+    expect(alreadyValid.changed).toBe(false);
+  });
+
+  it('repairs double-encoded UTF-8 sequences without executing content', async () => {
+    const result = await repairFile('<p>ÃƒÂ¼ber 😃</p>', 'html', 'page.html');
+
+    expect(result.content).toContain('<p>über 😃</p>');
+  });
+
   it('leaves unsupported plain text unchanged with an explanation', async () => {
     const source = 'A note with trailing spaces.  \n';
     const result = await repairFile(source, 'text', 'note.txt');

@@ -42,3 +42,17 @@ mtime_ms = 1797794390525
 storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:e8a04d09-7b21-49fd-bc91-a9c45c2b6d01/ca426d3b-1f1b-4581-a856-009cbc7b5948/3b41aca8-20b8-4b5d-8a0c-1822750925ac"
 storage_version_token = "1797794401469452"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "js8Mf1V5RhEfv_nxyr9ur"
+uri = "file://generated-artifacts/App-Portal.fixed.html"
+type = "html"
+title = "Korrigiertes App-Portal (HTML)"
+description = "Die kaputten UTF-8-Umlaute und der Pfeil sind korrigiert; das HTML ist formatiert."
+logical_id = "5ebb555f-bc57-4699-9d3a-ef5c9b6932aa"
+content_hash = "sha256:3b9a8201fc99f3b68687dd99a62c748ba2425b50316a5aae7867feeb3ead4959"
+size = 3628
+mtime_ms = 1797796905016
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:e8a04d09-7b21-49fd-bc91-a9c45c2b6d01/5ebb555f-bc57-4699-9d3a-ef5c9b6932aa/861f52ed-dde0-47eb-bdc6-bb1147c70b42"
+storage_version_token = "1797796914208324"
+content_type = "text/html"

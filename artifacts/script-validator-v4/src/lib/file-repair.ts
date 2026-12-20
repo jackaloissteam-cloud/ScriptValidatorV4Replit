@@ -27,6 +27,113 @@ const parserByExtension: Record<string, string> = {
 
 let ruffInitialization: Promise<unknown> | null = null;
 
+const windows1252SpecialBytes: Record<string, number> = {
+  '€': 0x80,
+  '‚': 0x82,
+  'ƒ': 0x83,
+  '„': 0x84,
+  '…': 0x85,
+  '†': 0x86,
+  '‡': 0x87,
+  'ˆ': 0x88,
+  '‰': 0x89,
+  'Š': 0x8a,
+  '‹': 0x8b,
+  'Œ': 0x8c,
+  'Ž': 0x8e,
+  '‘': 0x91,
+  '’': 0x92,
+  '“': 0x93,
+  '”': 0x94,
+  '•': 0x95,
+  '–': 0x96,
+  '—': 0x97,
+  '˜': 0x98,
+  '™': 0x99,
+  'š': 0x9a,
+  '›': 0x9b,
+  'œ': 0x9c,
+  'ž': 0x9e,
+  'Ÿ': 0x9f,
+};
+
+const mojibakeSignal = /[ÃÂâð](?=[\u0080-\u00ff\u0152\u0153\u0192\u2013-\u203a\u20ac])/gu;
+
+function windows1252Byte(character: string) {
+  const codePoint = character.codePointAt(0)!;
+  if (codePoint <= 0x7f || (codePoint >= 0xa0 && codePoint <= 0xff)) return codePoint;
+  return windows1252SpecialBytes[character];
+}
+
+function countMojibakeSignals(value: string) {
+  return [...value.matchAll(mojibakeSignal)].length;
+}
+
+function decodeMojibakeRun(value: string) {
+  if (countMojibakeSignals(value) === 0) return null;
+
+  const bytes = Array.from(value, windows1252Byte);
+  if (bytes.some((byte) => byte === undefined)) return null;
+
+  try {
+    const decoded = new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(bytes as number[]));
+    return countMojibakeSignals(decoded) < countMojibakeSignals(value) ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
+function repairMojibakePass(source: string) {
+  const characters = Array.from(source);
+  let output = '';
+  let replacements = 0;
+
+  for (let index = 0; index < characters.length;) {
+    const character = characters[index];
+    const codePoint = character.codePointAt(0)!;
+    if (codePoint <= 0x7f || windows1252Byte(character) === undefined) {
+      output += character;
+      index += 1;
+      continue;
+    }
+
+    let end = index + 1;
+    while (
+      end < characters.length
+      && characters[end].codePointAt(0)! > 0x7f
+      && windows1252Byte(characters[end]) !== undefined
+    ) {
+      end += 1;
+    }
+
+    const run = characters.slice(index, end).join('');
+    const decoded = decodeMojibakeRun(run);
+    if (decoded === null) {
+      output += run;
+    } else {
+      output += decoded;
+      replacements += 1;
+    }
+    index = end;
+  }
+
+  return { content: output, replacements };
+}
+
+function repairMojibake(source: string) {
+  let content = source;
+  let replacements = 0;
+
+  for (let pass = 0; pass < 3; pass += 1) {
+    const repaired = repairMojibakePass(content);
+    content = repaired.content;
+    replacements += repaired.replacements;
+    if (repaired.replacements === 0) break;
+  }
+
+  return { content, changed: content !== source, replacements };
+}
+
 async function formatPython(source: string, fileName: string) {
   const formatter = await import('@wasm-fmt/ruff_fmt/vite');
   ruffInitialization ??= formatter.default();
@@ -88,11 +195,21 @@ export async function repairFile(
     };
   }
 
+  const encoding = repairMojibake(source);
   const extension = fileName.split('.').pop()?.toLowerCase() ?? '';
   const parser = language === 'html' ? 'html' : parserByExtension[extension];
   const supported = language === 'python' || Boolean(parser);
 
   if (!supported) {
+    if (encoding.changed) {
+      return {
+        content: encoding.content,
+        changed: true,
+        supported: false,
+        message: 'Common UTF-8 mojibake was corrected locally. No formatter is available for this file type.',
+      };
+    }
+
     return {
       content: source,
       changed: false,
@@ -103,8 +220,8 @@ export async function repairFile(
 
   try {
     const formatted = language === 'python'
-      ? await formatPython(source, fileName)
-      : await formatWithPrettier(source, parser || 'html');
+      ? await formatPython(encoding.content, fileName)
+      : await formatWithPrettier(encoding.content, parser || 'html');
 
     const changed = formatted !== source;
     return {
@@ -112,15 +229,19 @@ export async function repairFile(
       changed,
       supported: true,
       message: changed
-        ? 'Safe formatting was applied locally. The code was not executed.'
+        ? encoding.changed
+          ? `UTF-8 mojibake was corrected locally and the file was formatted. The code was not executed.`
+          : 'Safe formatting was applied locally. The code was not executed.'
         : 'No formatting changes were needed. The file was checked locally.',
     };
   } catch (error) {
     return {
-      content: source,
-      changed: false,
+      content: encoding.content,
+      changed: encoding.changed,
       supported: true,
-      message: `The formatter could not safely repair this file. The original is shown. ${formatterError(error)}`,
+      message: encoding.changed
+        ? `UTF-8 mojibake was corrected, but the formatter could not repair the file. ${formatterError(error)}`
+        : `The formatter could not safely repair this file. The original is shown. ${formatterError(error)}`,
     };
   }
 }

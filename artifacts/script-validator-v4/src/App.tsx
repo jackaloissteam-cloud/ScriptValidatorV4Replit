@@ -452,8 +452,13 @@ function Workspace() {
         setPreviewKey((key) => key + 1);
       }
 
-      if (checked.status === 'error' && !changed) {
-        setNotice({ type: 'error', text: 'Syntax errors prevent a safe automatic repair. The original file and line-by-line findings are shown.' });
+      if (checked.status === 'error') {
+        setNotice({
+          type: 'error',
+          text: changed
+            ? 'A repaired copy is displayed, but syntax findings still need review.'
+            : 'Syntax errors prevent a safe automatic repair. The original file and line-by-line findings are shown.',
+        });
       } else if (changed) {
         setNotice({ type: 'success', text: 'A repaired copy was created and displayed. The original is kept in your notes.' });
       } else {
